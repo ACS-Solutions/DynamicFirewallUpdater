@@ -5,8 +5,7 @@ version: 2
 # (claude-hosts#64, this repository's #4).
 updates:
   - package-ecosystem: nuget
-    directories:
-      - "/**"
+    directory: /
     schedule:
       interval: weekly
     groups:
