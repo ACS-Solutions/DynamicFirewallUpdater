@@ -120,7 +120,8 @@ It asks for elevation through one UAC prompt, and the rest runs in a new window.
 - lets that account read the configuration folder, use the private key of each certificate the configuration names
   by thumbprint, and write its log to `%ProgramData%\DynamicFirewallUpdater\logs`;
 - offers to move a certificate that's only in your own store into the machine store, where the service can use it.
-  The key is no longer exportable afterwards;
+  The key is no longer exportable afterwards, and only administrators, SYSTEM and the service account can use it, so
+  a one-off check in the console then needs an elevated window;
 - offers to restrict a settings file or certificate file holding a secret that other users can read;
 - offers to delete the old scheduled task, `\ACS Solutions\Update Azure Firewalls`, so that the task and the service
   don't both run;
