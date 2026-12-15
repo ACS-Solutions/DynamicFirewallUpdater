@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 
 using ACSSolutions.DynamicFirewallUpdater;
 using ACSSolutions.DynamicFirewallUpdater.Hosting;
+using ACSSolutions.DynamicFirewallUpdater.Service;
 
 using Azure.ResourceManager;
 
@@ -11,6 +12,10 @@ using Microsoft.Extensions.Hosting;
 using Serilog;
 
 const string ScheduleSwitch = "--schedule";
+
+// install, uninstall, status: register or inspect the Windows service or systemd user unit (#19)
+if( ServiceCommand.IsServiceVerb( args ) )
+	return ServiceCli.Run( args );
 
 if( args.Contains( "--version" ) )
 {
@@ -163,6 +168,9 @@ static string Usage()
 		Keeps a firewall rule named for this machine, on each configured Azure SQL server, set to its public IP address.
 
 		Usage: {AppInfo.Name} [--schedule] [--config <dir>] [--<Section>:<Key>=<Value> ...]
+		       {AppInfo.Name} install [--name <name>] [--config <dir>]{( OperatingSystem.IsWindows() ? " [--account <account>]" : "" )}
+		       {AppInfo.Name} uninstall [--name <name>]
+		       {AppInfo.Name} status [--name <name>]
 
 		  --schedule      Keep checking on the schedule until a key press or Ctrl+C, as the service does.
 		  --config <dir>  Directory holding appsettings.<MachineName>.json. Defaults to
@@ -174,9 +182,20 @@ static string Usage()
 		it runs as a service instead, checking on the schedule (Schedule:IntervalSeconds, default 120) and soon
 		after the network changes.
 
+		Running as a service:
+		  install         Register and start it as a {( OperatingSystem.IsWindows() ? "Windows service (asks for elevation)" : "systemd user unit, run as you" )},
+		                  using the configuration directory given (or found) now. Run again to update or upgrade.
+		  uninstall       Stop and remove it.
+		  status          Show whether it's installed and running.
+		  --name <name>   Service or unit name (default {ServiceCommand.DefaultName}).
+		{( OperatingSystem.IsWindows() ? """
+		  --account <a>   Windows account to run as: default its own virtual account (NT SERVICE\<name>);
+		                  or LocalService, NetworkService, DOMAIN\gmsa$, or a user (password prompted for).
+
+		""" : "" )}
 		Settings are read from appsettings.json, the machine settings file, environment variables and the command
 		line, later sources winning.
 
 		Exit codes: {ExitCodes.Success} success (or stopped), {ExitCodes.CheckFailed} a check failed for a server or directory (or an unexpected error),
-		{ExitCodes.ConfigurationError} configuration error.
+		{ExitCodes.ConfigurationError} configuration error, {ExitCodes.ElevationRequired} needs an administrator (install, uninstall).
 		""";

@@ -39,6 +39,8 @@ internal static class AppConfiguration
 			configuration.AddJsonFile( ConfigurationLocator.WindowsDefaultsFile, optional: true );
 		if( Logging.IsJournald )
 			configuration.AddInMemoryCollection( Logging.JournaldDefaults );
+		if( Hosting.ServiceHosting.IsWindowsService )
+			configuration.AddInMemoryCollection( Logging.WindowsServiceDefaults );
 
 		configuration.AddJsonFile( overlay.File, optional: true );
 		if( fileSourcesOnly )

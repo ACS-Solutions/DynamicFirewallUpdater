@@ -14,4 +14,11 @@ internal static class ExitCodes
 
 	/// <summary>Invalid or missing configuration. Restarting will not help until the configuration changes.</summary>
 	public const int ConfigurationError = 2;
+
+	/// <summary>
+	/// <c>install</c> or <c>uninstall</c> on Windows needs an administrator, and couldn't get one: run
+	/// non-interactively without elevation, or the UAC prompt was declined. Never returned by the updater itself.
+	/// The same code as HybridConnectionClientProxy's.
+	/// </summary>
+	public const int ElevationRequired = 4;
 }

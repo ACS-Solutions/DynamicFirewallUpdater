@@ -75,6 +75,20 @@ internal static class Logging
 	}
 
 	/// <summary>
+	/// Where a Windows service's file log goes. Its own %TEMP% would be the service account's, where nobody would
+	/// look; <c>install</c> creates this directory and lets the service account write to it (#19).
+	/// </summary>
+	public static string WindowsServiceLogDirectory
+		=> Path.Combine( Environment.GetFolderPath( Environment.SpecialFolder.CommonApplicationData ), AppInfo.Name, "logs" );
+
+	/// <summary>
+	/// Configuration applied over the defaults when running as a Windows service; the machine settings file,
+	/// environment variables and the command line can still override it.
+	/// </summary>
+	public static IEnumerable<KeyValuePair<string, string?>> WindowsServiceDefaults
+		=> [ new( "Serilog:WriteTo:File:Args:path", Path.Combine( WindowsServiceLogDirectory, $"{AppInfo.Name}-.log" ) ) ];
+
+	/// <summary>
 	/// The Windows Event Log source a Windows service logs to. <c>install</c> registers it (that needs an
 	/// administrator); <c>uninstall</c> removes it.
 	/// </summary>

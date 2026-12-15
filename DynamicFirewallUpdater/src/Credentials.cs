@@ -65,12 +65,42 @@ internal static class Credentials
 			// validOnly: false, so that self-signed certificates are found
 			var found = store.Certificates.Find( X509FindType.FindByThumbprint, normalised, validOnly: false );
 			if( found.Count > 0 )
-				return found[0];
+				return RequireUsableKey( found[0], $"the {location} My store" );
 		}
 
 		throw new CredentialUnavailableException(
 			$"Certificate {normalised} not found in the {string.Join( " or ", StoreLocations )} My store"
 		);
+	}
+
+	/// <summary>
+	/// Checks the private key can be used now, so that a service account without access to it gets a plain message
+	/// rather than a sign-in failure later (#19: install grants that access).
+	/// </summary>
+	private static X509Certificate2 RequireUsableKey( X509Certificate2 certificate, string where )
+	{
+		if( !certificate.HasPrivateKey )
+			throw new CredentialUnavailableException( $"Certificate {certificate.Thumbprint} in {where} has no private key" );
+
+		try
+		{
+			using var rsa = certificate.GetRSAPrivateKey();
+			if( rsa is not null )
+			{
+				rsa.SignData( [ 0 ], HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1 );
+				return certificate;
+			}
+
+			using var ecdsa = certificate.GetECDsaPrivateKey();
+			ecdsa?.SignData( [ 0 ], HashAlgorithmName.SHA256 );
+			return certificate;
+		}
+		catch( CryptographicException ex )
+		{
+			throw new CredentialUnavailableException(
+				$"Certificate {certificate.Thumbprint} is in {where}, but this account ({Environment.UserDomainName}\\{Environment.UserName}) can't use its private key: {ex.Message}"
+			);
+		}
 	}
 
 	private static X509Certificate2 LoadFile( string path, string? password )

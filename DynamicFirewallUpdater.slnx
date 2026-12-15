@@ -6,7 +6,10 @@
     <File Path="Certificate Generator.ps1" />
     <File Path="LICENSE" />
     <File Path="README.md" />
-    <File Path="Update Azure Firewalls Scheduled Task.xml" />
+    <File Path=".github/workflows/build.yml" />
+    <File Path=".github/workflows/service-smoke.yml" />
+    <File Path="eng/service-smoke.ps1" />
+    <File Path="eng/service-smoke.sh" />
   </Folder>
   <Project Path="DynamicFirewallUpdater/DynamicFirewallUpdater.csproj" />
   <Project Path="DynamicFirewallUpdater.Tests/DynamicFirewallUpdater.Tests.csproj" />
