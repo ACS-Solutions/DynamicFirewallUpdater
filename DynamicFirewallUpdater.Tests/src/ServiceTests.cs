@@ -68,10 +68,16 @@ public class ServiceCommandTests
 
 public class SystemdUnitTests
 {
+	// The unit is only written on Linux, and its paths are built with Linux's separators
+	private const string LinuxOnly = "systemd units are written on Linux only";
+
+	public static bool IsLinux
+		=> OperatingSystem.IsLinux();
+
 	private static ServicePlan Plan( string fileName, string[] prefix, string program, string config )
 		=> new( fileName, prefix, program, config, new Settings.Settings() );
 
-	[Fact]
+	[Fact( Skip = LinuxOnly, SkipUnless = nameof( IsLinux ) )]
 	public void The_unit_has_the_restart_policy_and_configuration_directory()
 	{
 		var unit = SystemdUserServiceManager.RenderUnit(
@@ -94,7 +100,7 @@ public class SystemdUnitTests
 		Assert.DoesNotContain( "--schedule", unit );
 	}
 
-	[Fact]
+	[Fact( Skip = LinuxOnly, SkipUnless = nameof( IsLinux ) )]
 	public void Under_dotnet_the_unit_runs_the_assembly()
 	{
 		var unit = SystemdUserServiceManager.RenderUnit(
@@ -116,7 +122,7 @@ public class SystemdUnitTests
 	public void Exec_arguments_are_escaped_for_systemd( string argument, string expected )
 		=> Assert.Equal( expected, SystemdUserServiceManager.QuoteExecArgument( argument ) );
 
-	[Fact]
+	[Fact( Skip = LinuxOnly, SkipUnless = nameof( IsLinux ) )]
 	public void Specifiers_in_paths_are_escaped()
 	{
 		var unit = SystemdUserServiceManager.RenderUnit( "x", Plan( "/opt/50%/dfu", [], "/opt/50%/dfu", "/etc/50% off" ) );
@@ -126,7 +132,7 @@ public class SystemdUnitTests
 		Assert.Contains( "\nEnvironment=\"DFU_CONFIG_DIR=/etc/50%% off\"\n", unit );
 	}
 
-	[Fact]
+	[Fact( Skip = LinuxOnly, SkipUnless = nameof( IsLinux ) )]
 	public void The_unit_path_follows_XDG_CONFIG_HOME()
 	{
 		Assert.Equal( "/x/systemd/user/a.service", SystemdUserServiceManager.UnitPath( "a", xdgConfigHome: "/x", home: "/home/me" ) );
