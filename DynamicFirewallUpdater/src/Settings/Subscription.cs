@@ -1,12 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
 
-namespace ACSSolutions.DynamicFirewallUpdater.Settings
+namespace ACSSolutions.DynamicFirewallUpdater.Settings;
+
+public class Subscription
 {
-	public class Subscription
-	{
-		public Guid Id { get; set; }
-		public List<ResourceGroup> ResourceGroups { get; set; } = null!;
-	}
+	public Guid Id { get; set; }
+
+	[Required]
+	public List<ResourceGroup> ResourceGroups { get; set; } = [];
 }

@@ -1,11 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
 
-namespace ACSSolutions.DynamicFirewallUpdater.Settings
+namespace ACSSolutions.DynamicFirewallUpdater.Settings;
+
+public class Azure
 {
-	public class Azure
-	{
-		public List<Directory> Directories { get; set; } = null!;
-	}
+	public const string Section = "Azure";
+
+	[Required, MinLength( 1 )]
+	public List<Directory> Directories { get; set; } = [];
 }
