@@ -10,6 +10,7 @@ permissions:
   contents: read
 
 jobs:
+  # "build" is the check the default branch's ruleset requires: keep its name
   build:
     runs-on: ubuntu-latest
 
@@ -26,3 +27,27 @@ jobs:
 
       - name: Build
         run: dotnet build DynamicFirewallUpdater.slnx --no-restore -c Release
+
+      - name: Test
+        run: dotnet test --solution DynamicFirewallUpdater.slnx --no-build -c Release
+
+  # The same on Windows: the service, certificate stores and ping differ between Windows and Linux (#19)
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.x'
+
+      - name: Restore
+        run: dotnet restore DynamicFirewallUpdater.slnx
+
+      - name: Build
+        run: dotnet build DynamicFirewallUpdater.slnx --no-restore -c Release
+
+      - name: Test
+        run: dotnet test --solution DynamicFirewallUpdater.slnx --no-build -c Release
