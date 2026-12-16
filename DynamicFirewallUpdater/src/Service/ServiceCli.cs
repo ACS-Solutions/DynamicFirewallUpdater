@@ -126,6 +126,11 @@ internal sealed record ServicePlan( string FileName, IReadOnlyList<string> Prefi
 		try
 		{
 			var configuration = AppConfiguration.Build( [], overlay, fileSourcesOnly: true );
+
+			// The logging configuration too: the service reads it first, and can't start without it
+			// (HybridConnectionClientProxy#34)
+			using( Logging.CreateLogger( configuration, forService: false ) ) { }
+
 			return AppConfiguration.BindSettings( configuration );
 		}
 		catch( ConfigurationException ex )

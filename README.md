@@ -162,7 +162,9 @@ you log out as well: `loginctl enable-linger $USER`. Its log: `journalctl --user
 ## Logging
 
 Logging uses [Serilog](https://serilog.net/), configured in the `Serilog` section of `appsettings.json`, which the
-machine's own file can override. The default level is Information. Set `"MinimumLevel": "Debug"` to see every check,
+machine's own file can override. The sinks are named (`Console`, `Debug`, `File`): an override from older
+versions that numbers them, such as `Serilog:WriteTo:2:Args:path`, must become `Serilog:WriteTo:File:Args:path`, and
+`install` refuses the old form with a message saying so. The default level is Information. Set `"MinimumLevel": "Debug"` to see every check,
 and the configuration it read, with secrets redacted.
 
 On Windows, a console run also writes a daily file to `%TEMP%`, as `DynamicFirewallUpdater-<date>.log`. The service

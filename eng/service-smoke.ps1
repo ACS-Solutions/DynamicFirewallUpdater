@@ -96,6 +96,25 @@ $after = ServicePid
 if( $after -eq $before -or $after -eq 0 ) { Fail "same or no process after a crash ($before, $after)" }
 Write-Host "restarted: $before -> $after"
 
+# An invalid Serilog section fails before the configuration is read: it must still reach the Event Log
+# (HybridConnectionClientProxy#34). This is the numbered override, from before #19, that found it there.
+Step 'A failure before the configuration is read reaches the Event Log'
+$good = Get-Content -Raw $settings
+$brokenLogging = '{ "Serilog": { "WriteTo": [ {}, {}, { "Args": { "path": "C:\\dfu-smoke\\x-.log" } } ] }, ' + $good.TrimStart().Substring( 1 )
+Set-Content -Encoding utf8 $settings $brokenLogging
+Stop-Service $name
+$since = Get-Date
+try { Start-Service $name -ErrorAction Stop; Fail 'started with an invalid Serilog section' } catch { Write-Host "start failed, as it should: $($_.Exception.Message)" }
+Start-Sleep -Seconds 2
+$early = @( Get-EventLog -LogName Application -Source $source -After $since -ErrorAction SilentlyContinue | Where-Object Message -match 'Serilog' )
+$early | Format-List TimeGenerated, EntryType, Message
+if( $early.Count -eq 0 ) { Fail 'no Event Log entry for a failure before the configuration was read' }
+if( -not ( $early | Where-Object Message -match 'Serilog:WriteTo:File' ) ) { Fail 'the Event Log entry doesn''t say to use the named form' }
+
+Step 'install refuses an invalid Serilog section'
+'' | & $exe install --name $name --config $config | Out-Null
+if( $LASTEXITCODE -ne 2 ) { Fail "install with an invalid Serilog section exited $LASTEXITCODE, not 2" }
+
 Step 'install refuses a configuration that can''t start'
 Set-Content -Encoding utf8 $settings '{}'
 '' | & $exe install --name $name --config $config | Out-Null

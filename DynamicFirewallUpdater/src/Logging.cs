@@ -68,6 +68,11 @@ internal static class Logging
 		if( OperatingSystem.IsWindows() )
 			logger.WriteTo.Debug();
 
+		// A Windows service has no console: without this, a failure before the configuration is read (an invalid
+		// Serilog section, say) leaves no trace, and Windows reports only that the service didn't start in time.
+		// Warnings and worse only, so that each start isn't logged there twice. (HybridConnectionClientProxy#34)
+		AddEventLogWhenWindowsService( logger, LogEventLevel.Warning );
+
 		return ( IsJournald
 			? logger.WriteTo.Console( outputTemplate: JournaldOutputTemplate )
 			: logger.WriteTo.Console()
@@ -95,10 +100,15 @@ internal static class Logging
 	public const string EventLogSource = AppInfo.Name;
 
 	/// <exception cref="ConfigurationException">The Serilog section is invalid.</exception>
-	public static Logger CreateLogger( IConfiguration configuration )
+	/// <param name="forService">
+	/// Add the Event Log when running as a Windows service. <c>install</c> passes <c>false</c> to check the
+	/// configuration without logging anything.
+	/// </param>
+	public static Logger CreateLogger( IConfiguration configuration, bool forService = true )
 	{
 		var logger = new LoggerConfiguration().Enrich.With<SyslogPriorityEnricher>();
-		AddEventLogWhenWindowsService( logger );
+		if( forService )
+			AddEventLogWhenWindowsService( logger, LogEventLevel.Information );
 
 		if( !configuration.GetSection( "Serilog" ).Exists() )
 			return logger.WriteTo.Console().CreateLogger();
@@ -117,15 +127,34 @@ internal static class Logging
 		}
 		catch( Exception ex ) when( ex is InvalidOperationException or ArgumentException or FormatException or TargetInvocationException )
 		{
-			throw new ConfigurationException( $"Invalid Serilog configuration: {ex.GetBaseException().Message}" );
+			throw new ConfigurationException( $"Invalid Serilog configuration: {ex.GetBaseException().Message}{NumberedSinkHint( configuration )}" );
 		}
+	}
+
+	/// <summary>
+	/// Before #19 the sinks were a numbered list (0 Debug, 1 Console, 2 File), so a machine settings file may still
+	/// override one by number, such as <c>Serilog:WriteTo:2:Args:path</c>. They're named now, and a numbered entry
+	/// is a sink of its own with no name. Says what to write instead.
+	/// </summary>
+	internal static string NumberedSinkHint( IConfiguration configuration )
+	{
+		var numbered = configuration.GetSection( "Serilog:WriteTo" ).GetChildren()
+			// Empty placeholders ({}) before the entry being overridden produce keys too: leave those out
+			.Where( sink => int.TryParse( sink.Key, out _ ) && sink.AsEnumerable().Any( pair => pair.Value is not null ) )
+			.Select( sink => sink.Path )
+			.ToList();
+
+		return numbered.Count == 0
+			? ""
+			: $" The sinks are named now, not numbered: {string.Join( ", ", numbered )} should be Serilog:WriteTo:Console, " +
+			  "Serilog:WriteTo:Debug or Serilog:WriteTo:File (for example Serilog:WriteTo:File:Args:path).";
 	}
 
 	/// <summary>
 	/// A Windows service has no console, so starts, stops, warnings and errors also go to the Windows Event Log
 	/// (Application log), where an administrator expects them. Debug detail stays in the file log. Firewall rules changed or created are logged at Information, so they appear there too.
 	/// </summary>
-	private static void AddEventLogWhenWindowsService( LoggerConfiguration logger )
+	private static void AddEventLogWhenWindowsService( LoggerConfiguration logger, LogEventLevel minimumLevel )
 	{
 		if( OperatingSystem.IsWindows() && Hosting.ServiceHosting.IsWindowsService )
 			logger.WriteTo.EventLog(
@@ -134,7 +163,7 @@ internal static class Logging
 				manageEventSource: false,
 				// :lj renders values without the quotes Serilog's default adds to strings
 				outputTemplate: "{Message:lj}{NewLine}{Exception}",
-				restrictedToMinimumLevel: LogEventLevel.Information
+				restrictedToMinimumLevel: minimumLevel
 			);
 	}
 }

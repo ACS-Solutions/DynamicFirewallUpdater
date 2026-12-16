@@ -78,7 +78,21 @@ internal sealed class WindowsServiceManager( string[] originalArguments ) : ISer
 		WindowsCertificateAccess.Grant( plan, sid, account.StartName );
 		OfferToDeleteOldScheduledTask();
 
-		Start( service );
+		try
+		{
+			Start( service );
+		}
+		catch( Win32Exception ex ) when( ex.NativeErrorCode is ErrorServiceRequestTimeout or ErrorProcessAborted )
+		{
+			// The process ended, or hung, before it could report to the service-control manager
+			// (HybridConnectionClientProxy#34)
+			throw new ServiceCommandException(
+				ExitCodes.CheckFailed,
+				$"Service {request.Name} is installed but didn't start: it stopped before it could report to Windows. " +
+				$"See the Application event log (source {Logging.EventLogSource}), or run the service's command in an " +
+				$"elevated console to see why: {binaryPath}"
+			);
+		}
 		var status = WaitForState( service, ServiceRunning );
 		if( status.CurrentState == ServiceRunning )
 		{

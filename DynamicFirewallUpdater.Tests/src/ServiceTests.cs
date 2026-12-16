@@ -220,6 +220,29 @@ public sealed class ServicePlanTests : IDisposable
 	}
 
 	[Fact]
+	public void Invalid_logging_settings_are_a_configuration_error_with_a_hint()
+	{
+		// An override in the numbered form used before #19, as found on a Windows machine with
+		// HybridConnectionClientProxy (#34): entry 2 has no Name now that the default sinks are named
+		WriteSettings( Valid.Replace( "{ \"Azure\"", "{ \"Serilog\": { \"WriteTo\": [ {}, {}, { \"Args\": { \"path\": \"C:\\\\logs\\\\dfu-.log\" } } ] }, \"Azure\"" ) );
+
+		var ex = Assert.Throws<ConfigurationException>( () => ServicePlan.CheckConfiguration( Overlay ) );
+
+		Assert.Contains( "Serilog", ex.Message );
+		Assert.Contains( ConfigurationLocator.OverlayFileName, ex.Message );
+		Assert.Contains( "Serilog:WriteTo:2", ex.Message );
+		Assert.Contains( "Serilog:WriteTo:File:Args:path", ex.Message );
+	}
+
+	[Fact]
+	public void Named_logging_overrides_pass()
+	{
+		WriteSettings( Valid.Replace( "{ \"Azure\"", "{ \"Serilog\": { \"WriteTo\": { \"File\": { \"Name\": \"File\", \"Args\": { \"path\": \"dfu-.log\" } } } }, \"Azure\"" ) );
+
+		ServicePlan.CheckConfiguration( Overlay );
+	}
+
+	[Fact]
 	public void The_installing_shells_environment_is_ignored()
 	{
 		// The service won't see the installing user's environment variables, so install mustn't count them

@@ -33,6 +33,7 @@ cat > "$settings" <<JSON
     "ResourceGroups": [ { "Name": "rg", "SqlServers": [ "smoke" ] } ] } ] } ] } }
 JSON
 chmod 644 "$settings"
+cp "$settings" "$settings.good"
 
 step "install"
 "$bin" install --name "$name" --config "$work/config" < /dev/null | tee "$work/install.txt" || fail "install exited $?"
@@ -73,6 +74,15 @@ sleep 20
 [[ "$(systemctl --user is-active "$name" || true)" == failed ]] || fail "not failed with a broken configuration"
 [[ "$(restarts)" == "$count" ]] || fail "restarted a configuration error ($count -> $(restarts))"
 [[ "$(systemctl --user show "$name" --property=ExecMainStatus --value)" == 2 ]] || fail "exit status wasn't 2"
+
+step "install refuses an invalid Serilog section (HybridConnectionClientProxy#34)"
+good="$(cat "$settings.good")"
+echo "{ \"Serilog\": { \"WriteTo\": [ {}, {}, { \"Args\": { \"path\": \"/tmp/x-.log\" } } ] }, ${good#\{}" > "$settings"
+if "$bin" install --name "$name" --config "$work/config" < /dev/null > "$work/serilog.txt" 2>&1; then fail "install accepted an invalid Serilog section"; else code=$?; fi
+cat "$work/serilog.txt"
+[[ "$code" == 2 ]] || fail "install with an invalid Serilog section exited $code, not 2"
+grep -q 'Serilog:WriteTo:File' "$work/serilog.txt" || fail "install didn't say to use the named form"
+echo '{}' > "$settings"
 
 step "install refuses a configuration that can't start"
 if "$bin" install --name "$name" --config "$work/config" < /dev/null; then fail "install accepted an empty configuration"; else code=$?; fi
