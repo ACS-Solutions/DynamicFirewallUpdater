@@ -103,7 +103,8 @@ $good = Get-Content -Raw $settings
 $brokenLogging = '{ "Serilog": { "WriteTo": [ {}, {}, { "Args": { "path": "C:\\dfu-smoke\\x-.log" } } ] }, ' + $good.TrimStart().Substring( 1 )
 Set-Content -Encoding utf8 $settings $brokenLogging
 Stop-Service $name
-$since = Get-Date
+# Event Log times are whole seconds: start the window a second early, or an entry in this same second is missed
+$since = ( Get-Date ).AddSeconds( -1 )
 try { Start-Service $name -ErrorAction Stop; Fail 'started with an invalid Serilog section' } catch { Write-Host "start failed, as it should: $($_.Exception.Message)" }
 Start-Sleep -Seconds 2
 $early = @( Get-EventLog -LogName Application -Source $source -After $since -ErrorAction SilentlyContinue | Where-Object Message -match 'Serilog' )
