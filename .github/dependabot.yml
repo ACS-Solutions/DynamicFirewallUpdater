@@ -8,6 +8,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A new version is proposed only once it has been out for 7 days: a hijacked
+    # release is often found and withdrawn within days. Security updates aren't
+    # delayed (claude-hosts#141; acs-context rulings.md, ruling 2, point 7).
+    cooldown:
+      default-days: 7
     groups:
       nuget:
         patterns:
@@ -38,6 +43,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A new version is proposed only once it has been out for 7 days: a hijacked
+    # release is often found and withdrawn within days. Security updates aren't
+    # delayed (claude-hosts#141; acs-context rulings.md, ruling 2, point 7).
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns:
