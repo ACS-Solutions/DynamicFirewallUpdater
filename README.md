@@ -123,8 +123,8 @@ It asks for elevation through one UAC prompt, and the rest runs in a new window.
   The key is no longer exportable afterwards, and only administrators, SYSTEM and the service account can use it, so
   a one-off check in the console then needs an elevated window;
 - offers to restrict a settings file or certificate file holding a secret that other users can read;
-- offers to delete the old scheduled task, `\ACS Solutions\Update Azure Firewalls`, so that the task and the service
-  don't both run;
+- offers to delete any scheduled task that runs `DynamicFirewallUpdater`, the old way of running it, whatever it's
+  called, so that the task and the service don't both run;
 - starts the service.
 
 `--account` runs it as another account instead: `LocalService`, `NetworkService`, a group managed service account

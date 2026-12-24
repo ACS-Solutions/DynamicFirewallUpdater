@@ -76,7 +76,7 @@ internal sealed class WindowsServiceManager( string[] originalArguments ) : ISer
 		if( account.Kind == ServiceAccountKind.User )
 			Console.WriteLine( $"  Certificates by thumbprint: {account.StartName}'s own store is searched first; install can't check it." );
 		WindowsCertificateAccess.Grant( plan, sid, account.StartName );
-		OfferToDeleteOldScheduledTask();
+		OfferToDeleteOldScheduledTasks();
 
 		try
 		{
@@ -336,25 +336,37 @@ internal sealed class WindowsServiceManager( string[] originalArguments ) : ISer
 	}
 
 	/// <summary>
-	/// The scheduled task this repository used to provide. Left in place, it and the service would both update the
-	/// rules (#19).
+	/// Scheduled tasks that run this program, the way it was run before. Left in place, a task and the service would
+	/// both update the rules (#19).
 	/// </summary>
-	internal const string OldScheduledTask = @"\ACS Solutions\Update Azure Firewalls";
-
-	private static void OfferToDeleteOldScheduledTask()
+	private static void OfferToDeleteOldScheduledTasks()
 	{
-		if( ProcessRunner.Run( "schtasks.exe", "/Query", "/TN", OldScheduledTask ).ExitCode != 0 )
-			return;
-
-		Console.WriteLine( $"The scheduled task {OldScheduledTask} is still there: it would update the same rules as the service." );
-		if( !ServiceCli.Confirm( "  Delete it?" ) )
+		var query = ProcessRunner.Run( "schtasks.exe", "/Query", "/XML", "ONE" );
+		IReadOnlyList<OldScheduledTasks.Found> tasks;
+		try
 		{
-			Console.WriteLine( $"  Left in place. To delete it: schtasks /Delete /TN \"{OldScheduledTask}\" /F" );
+			tasks = query.ExitCode == 0
+				? OldScheduledTasks.FindIn( query.Output )
+				: throw new System.Xml.XmlException( query.Error );
+		}
+		catch( System.Xml.XmlException ex )
+		{
+			Console.WriteLine( $"Warning: couldn't list the scheduled tasks to look for an old one that runs this program ({ex.Message}). Check Task Scheduler yourself." );
 			return;
 		}
 
-		var delete = ProcessRunner.Run( "schtasks.exe", "/Delete", "/TN", OldScheduledTask, "/F" );
-		Console.WriteLine( delete.ExitCode == 0 ? "  Deleted." : $"  Couldn't delete it: {delete.Error}" );
+		foreach( var task in tasks )
+		{
+			Console.WriteLine( $"The scheduled task {task.Name} runs this program ({task.Command}): it would update the same rules as the service." );
+			if( !ServiceCli.Confirm( "  Delete it?" ) )
+			{
+				Console.WriteLine( $"  Left in place. To delete it: schtasks /Delete /TN \"{task.Name}\" /F" );
+				continue;
+			}
+
+			var delete = ProcessRunner.Run( "schtasks.exe", "/Delete", "/TN", task.Name, "/F" );
+			Console.WriteLine( delete.ExitCode == 0 ? "  Deleted." : $"  Couldn't delete it: {delete.Error}" );
+		}
 	}
 
 	/// <summary>

@@ -38,8 +38,10 @@ Step 'A certificate in the machine store, as Certificate Generator.ps1 -LocalMac
 $cert = New-SelfSignedCertificate -Subject 'CN=dfu smoke' -CertStoreLocation Cert:\LocalMachine\My -KeyExportPolicy NonExportable `
 	-KeySpec Signature -KeyLength 2048 -KeyAlgorithm RSA -HashAlgorithm SHA256 -NotAfter ( Get-Date ).AddDays( 1 )
 
-Step 'The old scheduled task, which install should offer to delete'
-Register-ScheduledTask -TaskPath '\ACS Solutions\' -TaskName 'Update Azure Firewalls' -Action ( New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit' ) -Force | Out-Null
+# Named as on a real machine, not as in the old XML: install finds it by what it runs (#19)
+Step 'An old scheduled task that runs the program, which install should offer to delete'
+Register-ScheduledTask -TaskPath '\ACS Solutions\' -TaskName 'Update Azure SQL Server Firewalls' `
+	-Action ( New-ScheduledTaskAction -Execute 'DynamicFirewallUpdater.exe' -WorkingDirectory ( Join-Path $work 'bin' ) ) -Force | Out-Null
 
 $config = Join-Path $work 'config'
 New-Item -ItemType Directory $config | Out-Null
@@ -57,7 +59,7 @@ $output = '' | & $exe install --name $name --config $config | Out-String
 Write-Host $output
 if( $LASTEXITCODE -ne 0 ) { Fail "install exited $LASTEXITCODE" }
 if( $output -notmatch "can use the private key of certificate $($cert.Thumbprint)" ) { Fail 'install didn''t grant the certificate''s key' }
-if( $output -notmatch 'Update Azure Firewalls is still there' ) { Fail 'install didn''t mention the old scheduled task' }
+if( $output -notmatch 'Update Azure SQL Server Firewalls runs this program' ) { Fail 'install didn''t find the old scheduled task' }
 $service = Get-Service $name -ErrorAction SilentlyContinue
 if( $service.Status -ne 'Running' ) { Fail "not running after install: $($service.Status)" }
 $cim = Get-CimInstance Win32_Service -Filter "Name='$name'"
@@ -129,7 +131,7 @@ if( ( & $exe status --name $name | Out-String ) -notmatch 'not installed' ) { Fa
 & $exe uninstall --name $name
 if( $LASTEXITCODE -ne 0 ) { Fail "second uninstall exited $LASTEXITCODE" }
 
-Unregister-ScheduledTask -TaskPath '\ACS Solutions\' -TaskName 'Update Azure Firewalls' -Confirm:$false
+Unregister-ScheduledTask -TaskPath '\ACS Solutions\' -TaskName 'Update Azure SQL Server Firewalls' -Confirm:$false
 Remove-Item $cert.PSPath
 Remove-Item $work -Recurse -Force
 Write-Host ''
