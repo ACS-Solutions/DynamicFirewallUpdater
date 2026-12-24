@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.Logging;
 
 namespace ACSSolutions.DynamicFirewallUpdater.Hosting;
 
@@ -51,6 +52,9 @@ internal static class ServiceHosting
 
 		// Each does nothing unless the process was started by that service manager
 		builder.Services.AddWindowsService( options => options.ServiceName = AppInfo.Name );
+		// AddWindowsService also adds the host's own Event Log logger, which repeated our start and stop as
+		// "Category: Microsoft.Hosting.Lifetime" entries (seen on squibble, 24 Dec 2026). Serilog does the logging.
+		builder.Logging.ClearProviders();
 		builder.Services.AddSystemd();
 
 		builder.Services.AddSingleton( new UpdateScheduler( check, schedule, TimeProvider.System, new SystemNetworkChanges() ) );

@@ -31,14 +31,33 @@ public class FailureLogTests
 	}
 
 	[Fact]
-	public void A_different_error_in_the_same_scope_warns_again()
+	public void A_different_error_in_the_same_outage_doesnt_warn_again()
 	{
+		// As on squibble: the connection drops mid-request, then the name lookup fails
 		var scope = $"Server rg/{Guid.NewGuid()}";
 		var log = new FailureLog();
 
 		using var capture = LogCapture.Start();
+		log.Record( CheckResult.Failed( scope, "An error occurred while sending the request" ) );
+		log.Record( CheckResult.Failed( scope, "No such host is known" ) );
+
+		var events = capture.Events.Where( e => e.RenderMessage().Contains( scope ) ).ToList();
+		Assert.Equal( [ LogEventLevel.Warning, LogEventLevel.Debug ], events.Select( e => e.Level ) );
+		Assert.Contains( "No such host is known", events[1].RenderMessage() );
+	}
+
+	[Fact]
+	public void A_failure_after_a_recovery_warns_again()
+	{
+		var scope = $"Server rg/{Guid.NewGuid()}";
+		var log = new FailureLog();
+		var recovered = new CheckResult();
+		recovered.Succeed( scope );
+
+		using var capture = LogCapture.Start();
 		log.Record( CheckResult.Failed( scope, "offline" ) );
-		log.Record( CheckResult.Failed( scope, "403 AuthorizationFailed" ) );
+		log.Record( recovered );
+		log.Record( CheckResult.Failed( scope, "offline" ) );
 
 		Assert.Equal( 2, capture.Events.Count( e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains( scope ) ) );
 	}

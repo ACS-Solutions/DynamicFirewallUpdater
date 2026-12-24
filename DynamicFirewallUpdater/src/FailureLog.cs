@@ -3,8 +3,9 @@ using Serilog;
 namespace ACSSolutions.DynamicFirewallUpdater;
 
 /// <summary>
-/// Logs failures without filling the log while one lasts: a new failure is a warning, the same failure in the next
-/// checks only a Debug line with a count, and the recovery one Information line. An offline laptop checking every two
+/// Logs failures without filling the log while one lasts: a new failure is a warning, and while that part keeps
+/// failing, each check is only a Debug line with a count, even if the error changes (a dropping network gives one error,
+/// then another: seen on squibble, 24 Dec 2026). The recovery is one Information line. An offline laptop checking every two
 /// minutes would otherwise log a warning per check per server.
 /// </summary>
 internal sealed class FailureLog
@@ -15,7 +16,7 @@ internal sealed class FailureLog
 	{
 		foreach( var failure in result.Failures )
 		{
-			if( _failing.TryGetValue( failure.Scope, out var previous ) && previous.Error == failure.Error )
+			if( _failing.TryGetValue( failure.Scope, out var previous ) )
 			{
 				_failing[failure.Scope] = ( failure.Error, previous.Count + 1 );
 				Log.Debug( "{Scope}: still failing ({Count} checks in a row): {Error}", failure.Scope, previous.Count + 1, failure.Error );

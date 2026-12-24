@@ -46,7 +46,8 @@ internal sealed class UpdateScheduler(
 	{
 		Log.Information(
 			"Checking every {Interval} and when the network changes; each check limited to {Timeout}",
-			schedule.Interval, schedule.Timeout
+			// As text: Serilog quotes a TimeSpan even with :lj (seen on squibble, 24 Dec 2026)
+			schedule.Interval.ToString(), schedule.Timeout.ToString()
 		);
 
 		network.Changed += OnNetworkChanged;
