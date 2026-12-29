@@ -1,4 +1,9 @@
 {
+  // Optional: how often the service checks (#19). These are the defaults.
+  "Schedule": {
+    "IntervalSeconds": 120, // from the start of one check to the start of the next; 30 to 86400
+    "TimeoutSeconds": 60 // a check still running after this long is abandoned
+  },
   "Azure": {
     "Directories": [
       {
@@ -39,6 +44,10 @@
         "ServicePrincipal": {
           "Id": "<Service Principal Guid in Directory 2>",
           "Secret": "<Secret for this Service Principal>" // Microsoft recommend certificates over app Secrets
+          // Or a certificate file, for Linux especially: a PEM file with the certificate and its key, or a .pfx/.p12 file.
+          // A relative path is relative to this configuration directory.
+          // "CertificatePath": "dynamicfirewallupdater.pem",
+          // "CertificatePassword": "<only for a .pfx file that has one>"
         },
         "Subscriptions": [
           {

@@ -1,292 +1,201 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.IO;
-using System.Linq;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Runtime.InteropServices;
+
+using ACSSolutions.DynamicFirewallUpdater;
+using ACSSolutions.DynamicFirewallUpdater.Hosting;
+using ACSSolutions.DynamicFirewallUpdater.Service;
 
 using Azure.ResourceManager;
-using Azure.ResourceManager.Sql;
 
-using Flurl.Http;
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.FileProviders;
-
-using RecursiveDataAnnotationsValidation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 using Serilog;
 
-namespace ACSSolutions.DynamicFirewallUpdater
+const string ScheduleSwitch = "--schedule";
+
+// install, uninstall, status: register or inspect the Windows service or systemd user unit (#19)
+if( ServiceCommand.IsServiceVerb( args ) )
+	return ServiceCli.Run( args );
+
+if( args.Contains( "--version" ) )
 {
+	Console.WriteLine( AppInfo.Version );
+	return ExitCodes.Success;
+}
 
-	class Program
+if( args.Any( arg => arg is "--help" or "-h" or "-?" or "/?" ) )
+{
+	Console.WriteLine( Usage() );
+	return ExitCodes.Success;
+}
+
+// Bootstrap logger: replaced once the configuration is read
+Log.Logger = Logging.CreateBootstrapLogger();
+
+AppDomain.CurrentDomain.UnhandledException += ( _, e ) =>
+{
+	// The runtime ends the process after this handler returns, so flush now
+	Log.Fatal( "Unhandled exception: {Error}", e.ExceptionObject.ToString() ?? "unknown" );
+	Log.CloseAndFlush();
+};
+TaskScheduler.UnobservedTaskException += ( _, e ) =>
+	Log.Warning( "Unobserved task exception: {Error}", e.Exception.GetBaseException().Message );
+
+try
+{
+	var scheduled = args.Contains( ScheduleSwitch ) || ServiceHosting.IsService;
+	return await RunAsync( args.Where( arg => arg != ScheduleSwitch ).ToArray(), scheduled );
+}
+catch( ConfigurationException ex )
+{
+	Log.Fatal( "Configuration error: {Error}", ex.Message );
+	return ExitCodes.ConfigurationError;
+}
+catch( Exception ex )
+{
+	Log.Fatal( "Unexpected error: {Error}", ex.ToString() );
+	return ExitCodes.CheckFailed;
+}
+finally
+{
+	await Log.CloseAndFlushAsync();
+}
+
+static async Task<int> RunAsync( string[] args, bool scheduled )
+{
+	var overlay = ConfigurationLocator.Resolve( args );
+	var configuration = AppConfiguration.Build( args, overlay );
+
+	Log.Logger = Logging.CreateLogger( configuration );
+
+	Log.Information(
+		"{Application} {Version} starting (pid {ProcessId}, {Runtime}, {OS})",
+		AppInfo.Name, AppInfo.Version, Environment.ProcessId, RuntimeInformation.FrameworkDescription, RuntimeInformation.RuntimeIdentifier
+	);
+	Log.Debug( "Working directory {WorkingDirectory}, binary directory {BaseDirectory}", Environment.CurrentDirectory, AppContext.BaseDirectory );
+	Log.Debug(
+		"{AppSettingsOverlayFile} (from {AppSettingsOverlaySource}): {AppSettingsOverlayFileExists}",
+		overlay.File, AppConfiguration.DescribeSource( overlay.Source ), File.Exists( overlay.File )
+	);
+	foreach( var entry in AppConfiguration.LoggableSettings( configuration ) )
 	{
-
-		private static class AppSettings
-		{
-
-			public const String DefaultsFile
-				= "appsettings.json";
-
-			public static String OverlayFileName
-				=> $"appsettings.{Environment.MachineName}.json";
-
-			public static String OverlayFilePath
-			{
-				get
-				{
-					var segments = Environment.CurrentDirectory.Split( Path.DirectorySeparatorChar  );
-					Int32 binpos = segments.Length - 1;
-
-					for( int i = segments.Length - 1; i >= 0; i-- )
-					{
-						if( StringComparer.InvariantCultureIgnoreCase.Equals( segments[i], "bin" ) )
-						{
-							binpos = i;
-							break;
-						}
-					}
-
-					var parentpath = String.Join( Path.DirectorySeparatorChar, segments.Take( binpos ) );
-					// var parentpath = string.Join( Path.DirectorySeparatorChar, Enumerable.Repeat( "..", segments.Length - binpos ) );
-
-					return
-						Path.Combine(
-							parentpath,
-							"config"
-						);
-				}
-			}
-
-			public static String OverlayFile
-				= Path.Combine(
-						OverlayFilePath,
-						OverlayFileName
-					);
-		}
-
-		protected Settings.Settings _settings { get; }
-
-		public string FirewallRuleName
-		{
-			get => $"{Environment.MachineName} dynamic update";
-		}
-
-
-		static void Main( string[] args )
-		{
-			var configurationBuilder = new ConfigurationBuilder()
-				.AddJsonFile( AppSettings.DefaultsFile )
-				.AddJsonFile( AppSettings.OverlayFile, optional: true )
-				.AddEnvironmentVariables();
-
-#if DEBUG
-			configurationBuilder
-				.AddUserSecrets<Program>();
-#endif
-
-			configurationBuilder
-				.AddCommandLine( args );
-
-			var configuration = configurationBuilder.Build();
-
-			Log.Logger = new LoggerConfiguration()
-				.ReadFrom.Configuration( configuration )
-				.CreateLogger();
-
-			Log.Information( "Started in {workingDirectory}", Environment.CurrentDirectory );
-
-			#if DEBUG
-
-			var files = configurationBuilder.GetFileProvider();
-			Log.Verbose(
-				"{AppSettingsDefaultsFile}: {AppSettingsDefaultsFileExists}",
-				AppSettings.DefaultsFile,
-				files.GetFileInfo( AppSettings.DefaultsFile ).Exists
-			);
-			Log.Verbose(
-				"{AppSettingsOverlayFile}: {AppSettingsOverlayFileExists}",
-				AppSettings.OverlayFile,
-				new PhysicalFileProvider( AppSettings.OverlayFilePath ).GetFileInfo( AppSettings.OverlayFileName ).Exists
-			);
-
-			foreach( var entry in configuration.AsEnumerable().OrderBy( pair => pair.Key ) )
-			{
-				Log.Verbose( "{config} = {value}", entry.Key, entry.Value );
-			}
-			#endif
-
-			var settings = configuration.Get<Settings.Settings>()
-				?? throw new InvalidOperationException( "Failed to bind application settings." );
-			var validationCtx = new ValidationContext( settings );
-			var validationResults = new List<ValidationResult>();
-			var valid = new RecursiveDataAnnotationValidator().TryValidateObjectRecursive( settings, validationCtx, validationResults );
-			if( !valid )
-			{
-				Log.Fatal( $"Settings validation failed:{Environment.NewLine}{{0}}", validationResults );
-
-				var validationProblems = validationResults.Aggregate(
-					"",
-					( acc, item ) => acc += "\t" + item.ErrorMessage + Environment.NewLine
-				);
-				throw new InvalidDataException( $"Invalid Settings:{Environment.NewLine}{validationProblems}" );
-			}
-
-			var cancellation = new CancellationTokenSource();
-			Console.CancelKeyPress += ( sender, cancel_args ) => {
-				if (!cancellation.IsCancellationRequested) {
-					cancel_args.Cancel = true;  // prevent process quit (first time)
-					cancellation.Cancel();
-				}
-			};
-			try {
-				new Program( settings )
-					.Run( cancellation.Token )
-					.Wait();
-			}
-			catch (OperationCanceledException) {
-				Log.Warning( "Cancelled" );
-			}
-			catch (Exception ex) {
-				Log.Error( ex, "Execution failed" );
-			}
-			Log.Information( "Finished" );
-		}
-
-		public Program( Settings.Settings settings )
-		{
-			_settings = settings;
-		}
-
-		const int PingBufferSize = 64;
-
-		public static Lazy<byte[]> PingBuffer = new Lazy<byte[]>( 
-			() =>
-			{
-				var arr = new byte[PingBufferSize];
-				for( int i = 0; i < arr.Length; i++ )
-				{
-					arr[i] = 0x65; // A
-				}
-				return arr;
-			}
-		);
-
-		private async Task Run( CancellationToken cancellation )
-		{
-			var ip = await "https://api.ipify.org".GetStringAsync( cancellationToken: cancellation );
-			Log.Debug( "Current IP {0}", ip );
-			var ipStart = ip;
-			var ipEnd = ip;
-
-			// We try to automatically detect CGNAT from e.g. mobile networks, because it often sources from different IP addresses in a range in a single session.
-			// It's also safe to expand the firewall range because CGNAT prevents any inbound connections.
-			var ping = new Ping();
-			var options = new PingOptions() { Ttl = _settings.CGNAT.TTL };
-			var response = ping.Send( IPAddress.Parse( ipStart ), 30, PingBuffer.Value, options );
-			var cgnat = response.Status != IPStatus.Success;
-
-			if( cgnat )
-			{
-				var host = IPAddress.Parse( ipStart );
-				var network = IPNetwork2.Parse( host.ToString() + "/" + _settings.CGNAT.SubnetLength.ToString() );
-				ipStart = network.FirstUsable.ToString();
-				ipEnd = network.LastUsable.ToString();
-				Log.Debug( "CGNAT detected - Setting ipStart={0} and ipEnd={1}", ipStart, ipEnd );
-			}
-
-			foreach( var directory in _settings.Azure.Directories.Where( d => d.Id != Guid.Empty ) )
-			{
-				Log.Debug( "Directory {0}", directory.Id );
-
-				var client = new ArmClient(
-					directory.GetCredential( directory.Id )
-				);
-
-				foreach( var subscription in directory.Subscriptions )
-				{
-					Log.Debug( "Subscription {0}", subscription.Id );
-
-					foreach( var resourceGroup in subscription.ResourceGroups )
-					{
-						Log.Debug( "ResourceGroup {0}", resourceGroup.Name );
-
-						foreach( var sqlServerName in resourceGroup.SqlServers )
-						{
-							Log.Debug( "SQL Server {0}", sqlServerName );
-
-							var sqlServerResource = client.GetSqlServerResource(
-								SqlServerResource.CreateResourceIdentifier(
-									subscription.Id.ToString(),
-									resourceGroup.Name,
-									sqlServerName
-								)
-							);
-
-							var firewallRules = sqlServerResource.GetSqlFirewallRules();
-
-							var firewallRuleExists = (
-								await firewallRules.ExistsAsync(
-									FirewallRuleName,
-									cancellation
-								)
-							).Value;
-
-							if( firewallRuleExists )
-							{
-								var firewallRule = (
-									await firewallRules.GetAsync(
-										FirewallRuleName,
-										cancellation
-									)
-								).Value;
-
-								if( firewallRule.Data.StartIPAddress == ipStart && firewallRule.Data.EndIPAddress == ipEnd )
-								{
-									Log.Debug( "IP address not changed for server {0}.{1}", resourceGroup.Name, sqlServerName );
-								}
-								else
-								{
-									Log.Information( "IP range changed from {0}-{1} to {2}-{3} - updating {4}.{5}", firewallRule.Data.StartIPAddress, firewallRule.Data.EndIPAddress, ipStart, ipEnd, resourceGroup.Name, sqlServerName );
-									await firewallRule.UpdateAsync(
-										Azure.WaitUntil.Completed,
-										new SqlFirewallRuleData()
-										{
-											StartIPAddress = ipStart,
-											EndIPAddress = ipEnd
-										},
-										cancellation
-									);
-									Log.Debug( "IP range updated" );
-								}
-							}
-							else
-							{
-								Log.Information( "Firewall entry {0} not found in {1}.{2} - creating new one", FirewallRuleName, resourceGroup.Name, sqlServerName );
-								await firewallRules.CreateOrUpdateAsync(
-									Azure.WaitUntil.Completed,
-									FirewallRuleName,
-									new SqlFirewallRuleData()
-									{
-										Name = FirewallRuleName,
-										StartIPAddress = ipStart,
-										EndIPAddress = ipEnd
-									},
-									cancellation
-								);
-								Log.Debug( "Firewall entry created" );
-							}
-
-						}
-					}
-				}
-			}
-		}
-
+		Log.Debug( "{Config} = {Value}", entry.Key, entry.Value );
 	}
 
+	var settings = AppConfiguration.BindSettings( configuration );
+	var updater = new FirewallUpdater(
+		settings,
+		new PublicAddressSource( settings.CGNAT ),
+		directory => new ArmFirewallRules( new ArmClient( Credentials.Create( directory, overlay.Directory ) ) )
+	);
+
+	return scheduled
+		? await RunScheduledAsync( updater, settings.Schedule )
+		: await RunOnceAsync( updater, settings.Schedule );
 }
+
+// With no options: one check, then exit, as before #19
+static async Task<int> RunOnceAsync( FirewallUpdater updater, ACSSolutions.DynamicFirewallUpdater.Settings.Schedule schedule )
+{
+	using var cancellation = new CancellationTokenSource( schedule.Timeout );
+	Console.CancelKeyPress += ( _, e ) =>
+	{
+		e.Cancel = true;
+		cancellation.Cancel();
+	};
+
+	CheckResult result;
+	try
+	{
+		result = await updater.CheckAsync( cancellation.Token );
+	}
+	catch( OperationCanceledException )
+	{
+		Log.Warning( "Cancelled" );
+		return ExitCodes.CheckFailed;
+	}
+
+	new FailureLog().Record( result );
+	Log.Information( "Finished: {Created} created, {Updated} updated, {Unchanged} unchanged, {Failed} failed", result.Created, result.Updated, result.Unchanged, result.Failures.Count );
+	return result.Success ? ExitCodes.Success : ExitCodes.CheckFailed;
+}
+
+// As a service, or with --schedule: check on the schedule until stopped
+static async Task<int> RunScheduledAsync( FirewallUpdater updater, ACSSolutions.DynamicFirewallUpdater.Settings.Schedule schedule )
+{
+	using var app = ServiceHosting.Build( updater, schedule );
+	var scheduler = app.Services.GetRequiredService<UpdateScheduler>();
+
+	await app.StartAsync();
+	Log.Information( "Running {Mode}", ServiceHosting.IsWindowsService ? "as a Windows service" : ServiceHosting.IsSystemdService ? "under systemd" : "in the console" );
+
+	if( ServiceHosting.IsInteractiveConsole )
+	{
+		var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+		Console.WriteLine( "Press a key or Ctrl+C to stop" );
+		_ = Task.Run( () =>
+		{
+			try
+			{
+				Console.ReadKey( true );
+				lifetime.StopApplication();
+			}
+			catch( InvalidOperationException )
+			{
+				// No usable console; signals still work
+			}
+		} );
+	}
+
+	// Stops on SIGTERM or SIGINT (Ctrl+C), a key press, or the Windows service-control manager
+	await app.WaitForShutdownAsync();
+
+	if( scheduler.ExecuteTask is { IsFaulted: true } faulted )
+	{
+		// The scheduler catches every failure of a check, so this is a fault in the scheduler itself
+		Log.Fatal( "The scheduler stopped: {Error}", faulted.Exception?.GetBaseException().ToString() );
+		await ServiceHosting.StopWithExitCodeAsync( app, ExitCodes.CheckFailed );
+		return ExitCodes.CheckFailed;
+	}
+
+	Log.Information( "Stopped" );
+	return ExitCodes.Success;
+}
+
+static string Usage()
+	=> $"""
+		{AppInfo.Name} {AppInfo.Version}
+		Keeps a firewall rule named for this machine, on each configured Azure SQL server, set to its public IP address.
+
+		Usage: {AppInfo.Name} [--schedule] [--config <dir>] [--<Section>:<Key>=<Value> ...]
+		       {AppInfo.Name} install [--name <name>] [--config <dir>]{( OperatingSystem.IsWindows() ? " [--account <account>]" : "" )}
+		       {AppInfo.Name} uninstall [--name <name>]
+		       {AppInfo.Name} status [--name <name>]
+
+		  --schedule      Keep checking on the schedule until a key press or Ctrl+C, as the service does.
+		  --config <dir>  Directory holding appsettings.<MachineName>.json. Defaults to
+		                  ${ConfigurationLocator.ConfigDirectoryVariable}, then the config directory beside the binary's bin directory.
+		  --version       Print the version and exit.
+		  --help          Print this help and exit.
+
+		With no options it checks once and exits. Started by the Windows service-control manager or by systemd,
+		it runs as a service instead, checking on the schedule (Schedule:IntervalSeconds, default 120) and soon
+		after the network changes.
+
+		Running as a service:
+		  install         Register and start it as a {( OperatingSystem.IsWindows() ? "Windows service (asks for elevation)" : "systemd user unit, run as you" )},
+		                  using the configuration directory given (or found) now. Run again to update or upgrade.
+		  uninstall       Stop and remove it.
+		  status          Show whether it's installed and running.
+		  --name <name>   Service or unit name (default {ServiceCommand.DefaultName}).
+		{( OperatingSystem.IsWindows() ? """
+		  --account <a>   Windows account to run as: default its own virtual account (NT SERVICE\<name>);
+		                  or LocalService, NetworkService, DOMAIN\gmsa$, or a user (password prompted for).
+
+		""" : "" )}
+		Settings are read from appsettings.json, the machine settings file, environment variables and the command
+		line, later sources winning.
+
+		Exit codes: {ExitCodes.Success} success (or stopped), {ExitCodes.CheckFailed} a check failed for a server or directory (or an unexpected error),
+		{ExitCodes.ConfigurationError} configuration error, {ExitCodes.ElevationRequired} needs an administrator (install, uninstall).
+		""";

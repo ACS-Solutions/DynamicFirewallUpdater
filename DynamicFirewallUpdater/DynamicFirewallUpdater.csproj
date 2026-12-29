@@ -3,17 +3,25 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<RootNamespace>ACSSolutions.DynamicFirewallUpdater</RootNamespace>
+		<AssemblyName>DynamicFirewallUpdater</AssemblyName>
 		<Authors>Alasdair Cunningham-Smith</Authors>
 		<Company>ACS Solutions Limited</Company>
 		<Product>Dynamic Firewall Updater</Product>
 		<PackageId>ACSSolutions.DynamicFirewallUpdater</PackageId>
 		<UserSecretsId>4c489368-f81d-478c-9bb9-9a0f1c11ad77</UserSecretsId>
+		<!-- Overridden when publishing a release: dotnet publish -p:Version=1.2.3 -->
+		<Version>0.0.0-dev</Version>
+		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 	</PropertyGroup>
 
+	<!-- Expose internals to the test project -->
 	<ItemGroup>
-	  <None Remove="Config\appSettings.json" />
+		<AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+			<_Parameter1>DynamicFirewallUpdater.Tests</_Parameter1>
+		</AssemblyAttribute>
 	</ItemGroup>
 
 	<ItemGroup>
@@ -28,18 +36,28 @@
 		<PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.16" />
+		<!-- Service hosting (#19): the Generic Host, which detects the Windows service-control manager or systemd -->
+		<PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+		<PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="10.0.16" />
+		<PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
 		<PackageReference Include="RecursiveDataAnnotationsValidation" Version="2.3.3" />
 		<PackageReference Include="Serilog" Version="4.4.2" />
 		<PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
 		<PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
 		<PackageReference Include="Serilog.Sinks.Debug" Version="3.0.1" />
+		<!-- Windows Event Log when running as a Windows service (#19) -->
+		<PackageReference Include="Serilog.Sinks.EventLog" Version="5.0.0" />
 		<PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Update="appsettings.json">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
+		<None Update="appsettings.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<!-- Windows-only defaults (file logging under %TEMP%, debugger output) -->
+		<None Update="appsettings.Windows.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
 	</ItemGroup>
 
 </Project>

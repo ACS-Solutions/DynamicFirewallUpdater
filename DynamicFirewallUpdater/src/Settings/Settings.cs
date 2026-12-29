@@ -1,16 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.ComponentModel.DataAnnotations;
 
-using ACSSolutions.DynamicFirewallUpdater.Settings;
+namespace ACSSolutions.DynamicFirewallUpdater.Settings;
 
-namespace ACSSolutions.DynamicFirewallUpdater.Settings
+public class Settings
 {
-	public class Settings
-	{
-		public CGNAT CGNAT { get; set; } = null!;
-		public Azure Azure { get; set; } = null!;
-	}
+	public CGNAT CGNAT { get; set; } = new();
+
+	public Schedule Schedule { get; set; } = new();
+
+	[Required]
+	public Azure Azure { get; set; } = null!;
 }

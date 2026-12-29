@@ -1,13 +1,12 @@
-﻿
-using System;
-using System.Collections.Generic;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
 
-namespace ACSSolutions.DynamicFirewallUpdater.Settings
+namespace ACSSolutions.DynamicFirewallUpdater.Settings;
+
+public class ResourceGroup
 {
-	public class ResourceGroup
-	{
-		public String Name { get; set; } = null!;
-		public List<String> SqlServers { get; set; } = null!;
-	}
+	[Required]
+	public string Name { get; set; } = null!;
+
+	[Required]
+	public List<string> SqlServers { get; set; } = [];
 }
