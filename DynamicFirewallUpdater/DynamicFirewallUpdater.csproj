@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -53,6 +53,10 @@
 	<ItemGroup>
 		<None Update="appsettings.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<!-- The setup script goes beside the published program, where it looks for it (#20) -->
+		<None Include="..\setup\Setup-DynamicFirewallUpdater.ps1" Link="Setup-DynamicFirewallUpdater.ps1">
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</None>
 		<!-- Windows-only defaults (file logging under %TEMP%, debugger output) -->
 		<None Update="appsettings.Windows.json">

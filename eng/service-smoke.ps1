@@ -3,7 +3,7 @@
 #
 # The configuration names a tenant that doesn't exist, so every check fails to sign in. That's enough: it shows the
 # service running its checks, logging the failure to the Event Log and its file log, and staying up. The certificate
-# is made as "Certificate Generator.ps1 -LocalMachine" makes one, so the check also shows install let the service's
+# is made as Setup-DynamicFirewallUpdater.ps1 makes one, so the check also shows install let the service's
 # virtual account use its private key: without that, the failure would say so before any sign-in.
 $ErrorActionPreference = 'Stop'
 
@@ -34,9 +34,10 @@ dotnet publish (Join-Path $root 'DynamicFirewallUpdater\DynamicFirewallUpdater.c
 	--runtime win-x64 --self-contained false --output (Join-Path $work 'bin') --verbosity quiet
 if( $LASTEXITCODE -ne 0 ) { Fail 'publish' }
 
-Step 'A certificate in the machine store, as Certificate Generator.ps1 -LocalMachine makes it'
+Step 'A certificate in the machine store, as the setup script makes it'
 $cert = New-SelfSignedCertificate -Subject 'CN=dfu smoke' -CertStoreLocation Cert:\LocalMachine\My -KeyExportPolicy NonExportable `
-	-KeySpec Signature -KeyLength 2048 -KeyAlgorithm RSA -HashAlgorithm SHA256 -NotAfter ( Get-Date ).AddDays( 1 )
+	-Provider 'Microsoft Software Key Storage Provider' -KeyUsage DigitalSignature `
+	-KeyLength 2048 -KeyAlgorithm RSA -HashAlgorithm SHA256 -NotAfter ( Get-Date ).AddDays( 1 )
 
 # Named as on a real machine, not as in the old XML: install finds it by what it runs (#19)
 Step 'An old scheduled task that runs the program, which install should offer to delete'

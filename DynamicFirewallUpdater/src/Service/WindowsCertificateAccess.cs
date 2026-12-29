@@ -60,7 +60,7 @@ internal static class WindowsCertificateAccess
 		}
 		catch( CryptographicException ex )
 		{
-			Console.WriteLine( $"  Can't move it: its private key can't be exported ({ex.Message}). Create a certificate in LocalMachine\\My instead (Certificate Generator.ps1 -LocalMachine)." );
+			Console.WriteLine( $"  Can't move it: its private key can't be exported ({ex.Message}). Run Setup-DynamicFirewallUpdater.ps1 to make one in the machine store instead." );
 			return null;
 		}
 

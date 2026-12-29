@@ -38,7 +38,7 @@ internal static class ServiceHosting
 	/// </summary>
 	public static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds( 10 );
 
-	public static IHost Build( IFirewallCheck check, Settings.Schedule schedule )
+	public static IHost Build( IFirewallCheck check, Settings.Schedule schedule, Action daily )
 	{
 		// No default configuration sources or logging providers: configuration is already built, and Serilog logs
 		var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings
@@ -57,7 +57,7 @@ internal static class ServiceHosting
 		builder.Logging.ClearProviders();
 		builder.Services.AddSystemd();
 
-		builder.Services.AddSingleton( new UpdateScheduler( check, schedule, TimeProvider.System, new SystemNetworkChanges() ) );
+		builder.Services.AddSingleton( new UpdateScheduler( check, schedule, TimeProvider.System, new SystemNetworkChanges(), daily ) );
 		builder.Services.AddHostedService( services => services.GetRequiredService<UpdateScheduler>() );
 
 		return builder.Build();

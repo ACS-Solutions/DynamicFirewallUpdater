@@ -19,17 +19,25 @@ internal static class Credentials
 		var principal = directory.ServicePrincipal;
 		var clientId = principal.Id.ToString();
 
+		return LoadCertificate( directory, configDirectory ) is { } certificate
+			? new ClientCertificateCredential( tenantId, clientId, certificate )
+			: new ClientSecretCredential( tenantId, clientId, principal.Secret );
+	}
+
+	/// <summary>
+	/// The certificate a directory signs in with, or null if it uses a client secret.
+	/// </summary>
+	/// <exception cref="CredentialUnavailableException">The certificate can't be found or read.</exception>
+	public static X509Certificate2? LoadCertificate( Settings.Directory directory, string configDirectory )
+	{
+		var principal = directory.ServicePrincipal;
+
 		if( !string.IsNullOrWhiteSpace( principal.CertificateThumbprint ) )
-			return new ClientCertificateCredential( tenantId, clientId, FindInStore( principal.CertificateThumbprint ) );
+			return FindInStore( principal.CertificateThumbprint );
 
-		if( !string.IsNullOrWhiteSpace( principal.CertificatePath ) )
-			return new ClientCertificateCredential(
-				tenantId,
-				clientId,
-				LoadFile( Path.Combine( configDirectory, principal.CertificatePath ), principal.CertificatePassword )
-			);
-
-		return new ClientSecretCredential( tenantId, clientId, principal.Secret );
+		return string.IsNullOrWhiteSpace( principal.CertificatePath )
+			? null
+			: LoadFile( Path.Combine( configDirectory, principal.CertificatePath ), principal.CertificatePassword );
 	}
 
 	/// <summary>

@@ -89,8 +89,9 @@ static async Task<int> RunAsync( string[] args, bool scheduled )
 		directory => new ArmFirewallRules( new ArmClient( Credentials.Create( directory, overlay.Directory ) ) )
 	);
 
+	var expiry = new CertificateExpiry( settings, overlay.Directory, TimeProvider.System );
 	return scheduled
-		? await RunScheduledAsync( updater, settings.Schedule )
+		? await RunScheduledAsync( updater, settings.Schedule, expiry.Check )
 		: await RunOnceAsync( updater, settings.Schedule );
 }
 
@@ -121,9 +122,9 @@ static async Task<int> RunOnceAsync( FirewallUpdater updater, ACSSolutions.Dynam
 }
 
 // As a service, or with --schedule: check on the schedule until stopped
-static async Task<int> RunScheduledAsync( FirewallUpdater updater, ACSSolutions.DynamicFirewallUpdater.Settings.Schedule schedule )
+static async Task<int> RunScheduledAsync( FirewallUpdater updater, ACSSolutions.DynamicFirewallUpdater.Settings.Schedule schedule, Action daily )
 {
-	using var app = ServiceHosting.Build( updater, schedule );
+	using var app = ServiceHosting.Build( updater, schedule, daily );
 	var scheduler = app.Services.GetRequiredService<UpdateScheduler>();
 
 	await app.StartAsync();

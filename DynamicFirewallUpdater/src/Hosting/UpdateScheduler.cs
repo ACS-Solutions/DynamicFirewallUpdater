@@ -13,7 +13,8 @@ internal sealed class UpdateScheduler(
 	IFirewallCheck check,
 	Settings.Schedule schedule,
 	TimeProvider time,
-	INetworkChanges network
+	INetworkChanges network,
+	Action? daily = null
 ) : BackgroundService
 {
 	/// <summary>
@@ -27,6 +28,8 @@ internal sealed class UpdateScheduler(
 	/// machine wakes an interval's timer could still have most of its time to run; the wall clock does count it.
 	/// </summary>
 	public static readonly TimeSpan ClockSlice = TimeSpan.FromSeconds( 15 );
+
+	private static readonly TimeSpan DailyInterval = TimeSpan.FromDays( 1 );
 
 	private readonly FailureLog _failures = new();
 	private readonly Lock _lock = new();
@@ -55,12 +58,19 @@ internal sealed class UpdateScheduler(
 		{
 			// The first check runs at once
 			var due = time.GetUtcNow();
+			var dailyDue = due;
 
 			while( !stoppingToken.IsCancellationRequested )
 			{
 				// Read the network state, and the signal that it changes again, together: a change from here on wakes the wait
 				var ( networkDue, wake ) = NetworkState();
 				var now = time.GetUtcNow();
+
+				if( now >= dailyDue )
+				{
+					dailyDue = now + DailyInterval;
+					RunDaily();
+				}
 
 				if( now >= due || networkDue is not null && now >= networkDue )
 				{
@@ -93,6 +103,19 @@ internal sealed class UpdateScheduler(
 		finally
 		{
 			network.Changed -= OnNetworkChanged;
+		}
+	}
+
+	private void RunDaily()
+	{
+		try
+		{
+			daily?.Invoke();
+		}
+		catch( Exception ex )
+		{
+			// As with a check, never a reason to stop
+			Log.Warning( "The daily check failed: {Error}", ex.Message );
 		}
 	}
 

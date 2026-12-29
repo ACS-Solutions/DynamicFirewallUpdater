@@ -3,13 +3,17 @@
     <File Path=".gitattributes" />
     <File Path=".gitignore" />
     <File Path="global.json" />
-    <File Path="Certificate Generator.ps1" />
     <File Path="LICENSE" />
     <File Path="README.md" />
     <File Path=".github/workflows/build.yml" />
     <File Path=".github/workflows/service-smoke.yml" />
+    <File Path=".github/workflows/setup-script.yml" />
     <File Path="eng/service-smoke.ps1" />
     <File Path="eng/service-smoke.sh" />
+    <File Path="setup/PSScriptAnalyzerSettings.psd1" />
+    <File Path="setup/Setup-DynamicFirewallUpdater.ps1" />
+    <File Path="setup/tests/Setup-DynamicFirewallUpdater.Flow.Tests.ps1" />
+    <File Path="setup/tests/Setup-DynamicFirewallUpdater.Tests.ps1" />
   </Folder>
   <Project Path="DynamicFirewallUpdater/DynamicFirewallUpdater.csproj" />
   <Project Path="DynamicFirewallUpdater.Tests/DynamicFirewallUpdater.Tests.csproj" />
