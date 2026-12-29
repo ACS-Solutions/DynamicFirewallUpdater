@@ -234,6 +234,32 @@ public class UpdateSchedulerTests
 	}
 
 	[Fact]
+	public async Task The_daily_check_runs_at_start_and_a_day_later_and_its_failure_stops_nothing()
+	{
+		var time = new FakeTimeProvider( new DateTimeOffset( 2026, 12, 15, 9, 0, 0, TimeSpan.Zero ) );
+		var check = new FakeCheck();
+		var daily = 0;
+		using var scheduler = new UpdateScheduler( check, new Settings.Schedule(), time, new FakeNetwork(), () =>
+		{
+			Interlocked.Increment( ref daily );
+			throw new InvalidOperationException( "bug" );
+		} );
+		await scheduler.StartAsync( TestContext.Current.CancellationToken );
+		await Until( () => check.Count == 1 );
+		Assert.Equal( 1, Volatile.Read( ref daily ) );
+
+		time.Advance( TimeSpan.FromHours( 23 ) );
+		await Until( () => check.Count == 2 );
+		Assert.Equal( 1, Volatile.Read( ref daily ) );
+
+		await Settle();
+		time.Advance( TimeSpan.FromHours( 1 ) );
+		await Until( () => Volatile.Read( ref daily ) == 2 );
+		await Until( () => check.Count == 3 );
+		await scheduler.StopAsync( TestContext.Current.CancellationToken );
+	}
+
+	[Fact]
 	public async Task Stops_promptly()
 	{
 		var run = new Running();

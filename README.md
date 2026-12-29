@@ -25,22 +25,70 @@ counted quietly while it lasts, and its recovery is logged once.
 
 The [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
-## Setup in Azure
+## Setup
+
+`Setup-DynamicFirewallUpdater.ps1` does the whole setup in one interactive run. It's beside the published program, and
+needs [PowerShell 7.4](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) or later. Put
+the program in place first (see [Deployment](#deployment)).
+
+- **Windows**, in an elevated PowerShell 7:
+  `& "C:\Program Files\ACS Solutions\DynamicFirewallUpdater\bin\Setup-DynamicFirewallUpdater.ps1"`
+- **Linux**, as yourself: `pwsh ~/.local/lib/dynamicfirewallupdater/Setup-DynamicFirewallUpdater.ps1`
+
+Add `-UseDeviceAuthentication` on a machine without a browser. You sign in as yourself, and choose tenants and SQL
+servers from numbered lists. The script then:
+
+1. makes a certificate for this machine, valid for a year. On Windows it's in the machine store and its private key
+   can't be exported. On Linux it's a PEM file in the configuration folder that only you can read: file permissions
+   are the only protection its key has;
+2. registers an app for this machine in each tenant, `Dynamic Firewall Updater (<MACHINE>)`, with that certificate as its
+   only credential;
+3. grants the app the SQL Security Manager role on the servers you chose, and nothing else;
+4. writes the [configuration](#configuration), after backing it up, and [installs the service](#running-as-a-service).
+
+Your own sign-in is used only while the script runs. You need to be able to register apps in the tenant, and Owner, User
+Access Administrator or Role Based Access Control Administrator on the servers. If you hold those through PIM, activate
+them first. The script checks that you can assign roles before it creates anything.
+
+**It writes to every tenant you choose.** Before running it against a client's tenant, have their agreement.
+
+| To | Run the script |
+|---|---|
+| Add or remove servers or tenants | again, and change the selection |
+| Renew the certificate | again: within 30 days of expiry it's renewed automatically, or at any time with `-RenewCertificate` |
+| Remove everything it made | with `-Remove`, or `-Remove -Tenant <id or domain>` for one tenant |
+
+A tenant that's already configured with another app or a client secret is left alone, and not signed in to, unless you
+choose it. The script then asks before switching it to this machine's own app. Servers reached through Azure Lighthouse
+are listed and skipped: sign in to their own tenant instead. `Get-Help .\Setup-DynamicFirewallUpdater.ps1 -Full` has the
+other options.
+
+The service warns in its log, at start and daily, when a certificate has 30 days or less left.
+
+### By hand
 
 In each tenant that holds servers you need:
 
-1. **Register an app** in the [Entra admin centre](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/~/RegisteredApps),
-   for example "Dynamic Firewall Updater".
+1. **Register an app** in the [Entra admin centre](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/~/RegisteredApps).
 2. **Give it a credential**, under Certificates & secrets. Use a certificate rather than a client secret, and a
    separate one for each machine:
-   - **Windows:** in an elevated PowerShell, run `.\Certificate Generator.ps1 -LocalMachine`. It creates the
-     certificate in the machine store with a private key that can't be exported, and exports the public part to your
-     desktop to upload. It prints the thumbprint for the configuration. `install` lets the service read the key.
-   - **Linux:** make a PEM file holding the certificate and its private key, readable by you only, and upload the
-     certificate part. For example:
-     `openssl req -x509 -newkey rsa:2048 -nodes -days 730 -subj "/CN=Dynamic Firewall Updater" -keyout key.pem -out cert.pem && cat cert.pem key.pem > dfu.pem && chmod 600 dfu.pem`
+   - **Windows**, in an elevated PowerShell. Upload `dfu.cer`; `install` lets the service use the key:
+
+     ```powershell
+     $cert = New-SelfSignedCertificate -Subject "CN=Dynamic Firewall Updater" -CertStoreLocation Cert:\LocalMachine\My `
+         -KeyExportPolicy NonExportable -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+     Export-Certificate -Cert $cert -FilePath dfu.cer
+     $cert.Thumbprint    # CertificateThumbprint in the configuration
+     ```
+   - **Linux.** Upload `cert.pem`, and name `dfu.pem` as `CertificatePath`:
+
+     ```sh
+     (umask 077 && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=Dynamic Firewall Updater" -keyout key.pem -out cert.pem && cat cert.pem key.pem > dfu.pem && rm key.pem)
+     ```
 3. **Grant it the SQL Security Manager role** on each SQL server (Access control (IAM) on the server). You can grant
    it on a resource group or subscription instead, but the server alone is the least privilege.
+
+Then write the configuration and run `install`, as below.
 
 ## Configuration
 
@@ -56,7 +104,7 @@ configuration. The program looks for that file in, in order:
 
 `install` records the folder in the service's definition, so the service always uses the one you installed with.
 
-Copy [`template.appsettings.json`](DynamicFirewallUpdater/Config/template.appsettings.json) to that folder, rename it
+The setup script writes this file. To write it by hand, copy [`template.appsettings.json`](DynamicFirewallUpdater/Config/template.appsettings.json) to that folder, rename it
 `appsettings.<MACHINE>.json`, and fill in the IDs from the portal. Each directory's service principal needs exactly
 one credential:
 
